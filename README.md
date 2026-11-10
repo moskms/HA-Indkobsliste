@@ -1,4 +1,4 @@
-<!-- Sidst opdateret: 2026-09-20 (v2.0.47) -->
+<!-- Sidst opdateret: 2026-11-10 (v2.0.48) -->
 # HA Indkøbsliste
 
 Dansk indkøbsliste-app med stemmeinput og automatisk butiksgenkendelse via GPS.
@@ -225,14 +225,17 @@ ovenfor) og en ny automation:
 ```
 
 ```yaml
-- alias: Indkøbsliste - synkroniser fra HA til app
+- id: "indkobsliste_sync_from_ha"
+  alias: Indkøbsliste - synkroniser fra HA til app
   description: Kalder appen når Home Assistants egen indkøbsliste ændres, så nye varer tilføjet direkte i HA også kommer med i appen
-  trigger:
-    - platform: state
-      entity_id: todo.indkobsliste
-  action:
-    - service: rest_command.indkobsliste_sync_from_ha
   mode: single
+  triggers:
+    - trigger: state
+      entity_id: todo.indkobsliste
+  conditions: []
+  actions:
+    - action: rest_command.indkobsliste_sync_from_ha
+      continue_on_error: true
 ```
 
 `todo.indkobsliste` er entity-id'et for HA's egen to-do-liste til dette

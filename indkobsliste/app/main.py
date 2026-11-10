@@ -1,4 +1,4 @@
-# Sidst opdateret: 2026-09-20 | Version: 2.0.47
+# Sidst opdateret: 2026-11-10 | Version: 2.0.48
 from contextlib import asynccontextmanager
 from typing import List, Optional
 from datetime import datetime, date, timedelta
@@ -60,15 +60,30 @@ def root():
     return {"status": "ok", "app": "indkobsliste"}
 
 
+def normalize_item_name(name: str) -> str:
+    """Fjerner omgivende mellemrum og sætter stort forbogstav - samme regel som
+    POST /items, så varer fra HA's liste gemmes på samme måde som varer
+    tilføjet i appen (v2.0.48)."""
+    name = name.strip()
+    if name:
+        name = name[0].upper() + name[1:]
+    return name
+
+
 def mirror_list_to_ha(session: Session) -> None:
     """
     Spejler Home Assistants egen to-do-liste (todo.indkobsliste) så den til
     enhver tid matcher PRÆCIS app'ens aktive (ikke-afkrydsede) varer -
     tilføjer det der mangler i HA, OG fjerner det i HA der ikke længere er
-    aktivt i appen (afkrydset, slettet, eller aldrig kom fra appen). App'ens
-    liste er den eneste autoritative kilde, siden vi endnu ikke har den
-    anden retning (HA -> appen). Erstatter den tidligere kun-tilføjende
+    aktivt i appen (afkrydset, slettet, eller aldrig kom fra appen). Nye
+    varer tilføjet direkte i HA hentes ind i appen af /webhook/sync-from-ha
+    (v2.0.47), men det er fortsat kun appens egne handlinger der bestemmer
+    hvad der fjernes fra HA's liste. Erstatter den tidligere kun-tilføjende
     sync_item_to_ha() fra v2.0.44 (v2.0.46).
+
+    Varer der er afkrydset i HA's eget to-do-kort (status "completed") fjernes
+    altid fra HA's liste og tæller ikke som aktive - står varen stadig aktivt
+    i appen, tilføjes den igen som ikke-afkrydset (v2.0.48).
 
     Kaldes efter enhver ændring af den aktive liste: tilføjelse (manuelt,
     stemme, eller "Fjern + køb igen"), afkrydsning, sletning, og automatisk
@@ -93,18 +108,25 @@ def mirror_list_to_ha(session: Session) -> None:
         get_response = requests.post(
             "http://supervisor/core/api/services/todo/get_items?return_response",
             headers=headers,
-            json={"entity_id": "todo.indkobsliste"},
+            json={"entity_id": "todo.indkobsliste", "status": ["needs_action", "completed"]},
             timeout=5,
         )
         get_response.raise_for_status()
         ha_items = get_response.json()["service_response"]["todo.indkobsliste"]["items"]
-        ha_names = {i["summary"] for i in ha_items}
+        ha_active = {i["summary"] for i in ha_items if i.get("status") != "completed"}
+        ha_completed = {i["summary"] for i in ha_items if i.get("status") == "completed"}
 
         app_names = set(
             session.exec(select(Item.name).where(Item.done == False)).all()  # noqa: E712
         )
 
-        for name in ha_names - app_names:
+        # remove_item matcher på navn, så en afkrydset vare kan tage en aktiv
+        # vare med samme navn med sig - derfor lægges alt fjernet, som stadig
+        # er aktivt i appen, tilbage bagefter.
+        to_remove = (ha_active - app_names) | ha_completed
+        to_add = app_names - (ha_active - to_remove)
+
+        for name in to_remove:
             remove_response = requests.post(
                 "http://supervisor/core/api/services/todo/remove_item",
                 headers=headers,
@@ -113,7 +135,7 @@ def mirror_list_to_ha(session: Session) -> None:
             )
             remove_response.raise_for_status()
 
-        for name in app_names - ha_names:
+        for name in to_add:
             add_response = requests.post(
                 "http://supervisor/core/api/services/todo/add_item",
                 headers=headers,
@@ -134,7 +156,10 @@ def sync_from_ha(session: Session = Depends(get_session)):
     (todo.indkobsliste) ændres - fx en vare tilføjet direkte via Nabu/Assist
     eller HA's eget to-do-kort, udenom appen.
 
-    Henter HA's nuværende varer, og opretter de der mangler i appen. Fjerner
+    Henter HA's nuværende aktive (ikke-afkrydsede) varer, og opretter de der
+    mangler i appen. Navne normaliseres som i POST /items, og sammenligningen
+    ignorerer store/små bogstaver, så "mælk" i HA ikke bliver en dublet af
+    "Mælk" i appen (v2.0.48). Fjerner
     IKKE noget fra appen selvom en vare mangler i HA - det er stadig kun
     appens egne handlinger (afkrydsning/sletning), via mirror_list_to_ha(),
     der bestemmer hvad der skal fjernes fra HA's liste. Returnerer altid 200
@@ -152,36 +177,35 @@ def sync_from_ha(session: Session = Depends(get_session)):
         get_response = requests.post(
             "http://supervisor/core/api/services/todo/get_items?return_response",
             headers=headers,
-            json={"entity_id": "todo.indkobsliste"},
+            json={"entity_id": "todo.indkobsliste", "status": "needs_action"},
             timeout=5,
         )
         get_response.raise_for_status()
         ha_items = get_response.json()["service_response"]["todo.indkobsliste"]["items"]
-        ha_names = {i["summary"] for i in ha_items}
+        ha_names = {normalize_item_name(i["summary"]) for i in ha_items}
+        ha_names.discard("")
     except Exception as exc:
         logger.warning("Kunne ikke hente Home Assistants liste: %s", exc)
         return {"status": "error", "detail": str(exc)}
 
-    app_names = set(
-        session.exec(select(Item.name).where(Item.done == False)).all()  # noqa: E712
-    )
+    app_keys = {
+        name.casefold()
+        for name in session.exec(select(Item.name).where(Item.done == False)).all()  # noqa: E712
+    }
 
-    new_names = ha_names - app_names
+    new_names = sorted(n for n in ha_names if n.casefold() not in app_keys)
     for name in new_names:
         session.add(Item(name=name))
     if new_names:
         session.commit()
 
-    return {"status": "ok", "new_items": sorted(new_names)}
+    return {"status": "ok", "new_items": new_names}
 
 
 @app.post("/items", response_model=Item)
 def add_item(item_in: ItemCreate, session: Session = Depends(get_session)):
     """Tilføjer en ny vare til indkøbslisten. Stort forbogstav sættes automatisk."""
-    name = item_in.name.strip()
-    if name:
-        name = name[0].upper() + name[1:]
-    item = Item(name=name)
+    item = Item(name=normalize_item_name(item_in.name))
     session.add(item)
     session.commit()
     session.refresh(item)

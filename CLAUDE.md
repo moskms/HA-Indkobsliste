@@ -102,11 +102,16 @@ rest_command:
   indkobsliste_check_expiring_soon:
     url: "http://localhost:8000/webhook/check-expiring-soon"
     method: GET
+
+  indkobsliste_sync_from_ha:
+    url: "http://localhost:8000/webhook/sync-from-ha"
+    method: GET
 ```
 
 `indkobsliste_check_expiring_soon` er kun nødvendig hvis brugeren vil have
 den daglige "snart over dato"-notifikation (se trin 4b) - ellers kan den
-udelades.
+udelades. `indkobsliste_sync_from_ha` er kun nødvendig hvis varer tilføjet
+direkte i Home Assistants egen liste skal over i appen (se trin 4c).
 
 ## Trin 4: Automations
 
@@ -186,6 +191,34 @@ Selve klokkeslættet og antal dage før udløb sættes i appens eget
 Indstillinger-fane, ikke i automationen - automationen må gerne tjekke
 oftere end der reelt sendes noget, endpointet holder selv styr på højst
 én besked pr. dag.
+
+### 4c. Synkronisering fra HA's egen liste til appen (valgfri)
+
+Retningen app → HA kræver ingen opsætning: add-on'et spejler selv sin
+aktive liste over til Home Assistants to-do-liste via `SUPERVISOR_TOKEN`.
+Retningen HA → app (så varer tilføjet via Nabu/Assist eller HA's eget
+to-do-kort også kommer ind i appen) kræver denne automation.
+
+**Bekræft entity-id'et først** via Developer Tools → States, filtreret på
+"todo." - `todo.indkobsliste` er standard, men kan afvige hvis listen er
+omdøbt. Bemærk at add-on'ets kode selv bruger `todo.indkobsliste` fast;
+hedder listen noget andet hos brugeren, virker synkroniseringen ikke uden
+en kodeændring - sig det til brugeren i stedet for blot at rette
+automationen.
+
+```yaml
+- id: "indkobsliste_sync_from_ha"
+  alias: Indkøbsliste - synkroniser fra HA til app
+  description: Kalder appen når Home Assistants egen indkøbsliste ændres
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: todo.indkobsliste
+  conditions: []
+  actions:
+    - action: rest_command.indkobsliste_sync_from_ha
+      continue_on_error: true
+```
 
 Samme regel som i trin 3 gælder her: findes der allerede en
 `automation:`-topnøgle i `configuration.yaml` (i stedet for opdelte filer
