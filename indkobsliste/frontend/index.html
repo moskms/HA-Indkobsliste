@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.51 -->
+<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.56 -->
 <html lang="da">
 <head>
   <meta charset="UTF-8">
@@ -754,6 +754,7 @@
         <label style="display:block; margin-bottom:12px;">
           Dato
           <input type="date" id="receipt-date-input" style="width:100%; padding:10px; margin-top:4px; border-radius:8px; border:1px solid #ccc; font-size:1em; box-sizing:border-box;">
+          <div id="receipt-date-hint" style="margin-top:4px; font-size:0.85em; color:#555;"></div>
         </label>
         <div id="receipt-items-editor" style="margin-bottom:8px;"></div>
         <button id="receipt-add-item-row" style="width:100%; padding:8px; margin-bottom:12px; border:1px dashed #aaa; border-radius:8px; background:none; color:#555; cursor:pointer;">+ Tilføj varelinje</button>
@@ -2494,9 +2495,26 @@
       addReceiptItemRow({ name: "", price: "", quantity: 1 });
     });
 
+    // Viser datoen på dansk i klartekst under datofeltet (browserens eget
+    // datofelt følger browserens sprog og kan vise måned/dag i stedet for dag/måned),
+    // samt den tekst Claude læste på bonnen, så man kan se hvad der er læst.
+    let receiptDateRawText = "";
+    function updateReceiptDateHint() {
+      const hint = document.getElementById("receipt-date-hint");
+      if (!hint) return;
+      const months = ["januar","februar","marts","april","maj","juni","juli","august","september","oktober","november","december"];
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(receiptDateInput.value || "");
+      let text = m ? `= ${parseInt(m[3], 10)}. ${months[parseInt(m[2], 10) - 1]} ${m[1]}` : "Ingen dato";
+      if (receiptDateRawText) text += ` (læst på bonnen: "${receiptDateRawText}")`;
+      hint.textContent = text;
+    }
+    receiptDateInput.addEventListener("input", () => { receiptDateRawText = ""; updateReceiptDateHint(); });
+
     function openReceiptReview(data) {
       receiptStoreInput.value = data.store_name || "";
       receiptDateInput.value = data.purchase_date || "";
+      receiptDateRawText = data.purchase_date_text || "";
+      updateReceiptDateHint();
       receiptTotalInput.value = data.total != null && data.total !== "" ? Number(data.total).toFixed(2) : "";
       receiptItemsEditor.innerHTML = "";
       const items = data.items && data.items.length ? data.items : [{ name: "", price: "", quantity: 1 }];

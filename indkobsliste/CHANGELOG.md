@@ -259,3 +259,6 @@
 
 ## 2.0.55
    - Indscan bon: pant-linjer (fx "PANT 3,00") blev udeladt, så varelinjerne gav 3,00 kr for lidt i forhold til totalen og advarslen "Total stemmer ikke" kom. Pant skal med som sin egen varelinje, for den indgår i totalen. Prompt og værktøjsbeskrivelse er rettet
+
+## 2.0.56
+   - Indscan bon: under datofeltet står nu datoen i klartekst på dansk (fx "= 10. december 2026") samt den tekst Claude læste på bonnen (fx "10 12 26 14:13"). Browserens eget datofelt følger browserens sprog og kan vise måned/dag/år, så man ikke kunne se hvad der egentlig var læst. Rettes datoen i feltet, forsvinder bon-teksten, og klarteksten følger det rettede

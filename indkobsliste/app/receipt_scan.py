@@ -1,5 +1,5 @@
 """
-Sidst opdateret: 2026-12-12 | Version: 2.0.55
+Sidst opdateret: 2026-12-12 | Version: 2.0.56
 
 Indscan bon: sender et billede af en kassebon til Claude (vision) og får en
 struktureret udtrækning tilbage (butik, dato, varelinjer, total) - i stedet
@@ -453,5 +453,6 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
             if str(item.get("name", "")).strip()
         ],
         "total": result.get("total"),
+        "purchase_date_text": str(result.get("purchase_date_text") or "").strip() or None,
         "raw_model_output": json.dumps(result, ensure_ascii=False),
     }
