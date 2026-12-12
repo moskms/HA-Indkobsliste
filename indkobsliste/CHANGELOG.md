@@ -262,3 +262,6 @@
 
 ## 2.0.56
    - Indscan bon: under datofeltet står nu datoen i klartekst på dansk (fx "= 10. december 2026") samt den tekst Claude læste på bonnen (fx "10 12 26 14:13"). Browserens eget datofelt følger browserens sprog og kan vise måned/dag/år, så man ikke kunne se hvad der egentlig var læst. Rettes datoen i feltet, forsvinder bon-teksten, og klarteksten følger det rettede
+
+## 2.0.57
+   - Indscan bon: datofeltet er nu appens eget tekstfelt i dansk rækkefølge (dd-mm-åååå) i stedet for browserens datofelt, som følger browserens sprog og kunne vise måned/dag/år. Accepterer 10-12-2026, 10.12.2026, 10/12/26, 10 12 26 og 10122026; en ugyldig dato (fx 31-02-2026) afvises med en tydelig besked før gem. Datoen gemmes uændret som ÅÅÅÅ-MM-DD
