@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sidst opdateret: 2026-11-10 | Version: 2.0.48 -->
+<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.51 -->
 <html lang="da">
 <head>
   <meta charset="UTF-8">
@@ -922,7 +922,16 @@
 
   <script>
     // Samme oprindelse som API'et (serveret af FastAPI), så relativ sti virker.
-    const API_BASE = "";
+    // Under Home Assistants ingress ligger siden på
+    // /api/hassio_ingress/<token>/app/index.html, og alle kald skal have samme
+    // præfiks. Direkte (port 8000 eller tunnel) er præfikset tomt (v2.0.51).
+    const API_BASE = location.pathname.replace(/\/app\/[^/]*$/, "");
+
+    // Versionsnummeret i menuen hentes fra serveren (config.yaml), så det altid passer
+    fetch(`${API_BASE}/version`)
+      .then((r) => r.json())
+      .then((d) => { document.getElementById("menu-version").textContent = "v" + d.version; })
+      .catch(() => {});
 
     // --- Menu og visningsskift ---
     const hamburgerButton = document.getElementById("hamburger-button");

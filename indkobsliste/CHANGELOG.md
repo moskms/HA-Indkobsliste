@@ -238,3 +238,9 @@
 ## 2.0.50
    - Fejlfinding af den indbyggede planlægger (v2.0.49): hvis telefonens device_tracker ikke har koordinater (forkert enhed, `unavailable`, ...), hoppede nærhedstjekket før over uden at skrive noget. Det skriver nu en tydelig advarsel i loggen med årsagen (første gang, og derefter hvert 10. minut)
    - Nyt endpoint `GET /diagnostics/scheduler`: viser de indstillinger planlæggeren har læst, hvornår den sidst kørte, og for nærhed/udløb/synkronisering udfaldet af det seneste tjek (position, butik, afstand, besked, evt. fejl). Tidspunkter i UTC. API-nøglen vises aldrig
+
+## 2.0.51
+   - Ingress: add-on'et kan nu åbnes inde i Home Assistant (egen menuindgang "Indkøbsliste" i sidepanelet, samt "Åbn webgrænseflade"), beskyttet af Home Assistants eget login og fjernadgang - uden åben port og uden eget domæne. Port 8000 og den gamle adresse virker uændret indtil videre (lukkes som standard i en senere version)
+   - Frontenden udleder nu selv adresse-præfikset (`API_BASE`) ud fra siden, så alle kald virker både direkte, via tunnel og under ingress (`/api/hassio_ingress/<token>/…`)
+   - `GET /` sender browsere videre til appen (også under ingress via `X-Ingress-Path`); øvrige kald får det gamle JSON-svar
+   - Versionsnummeret i menuen hentes nu fra serveren (`GET /version`, læst fra config.yaml) i stedet for en fast tekst, som var blevet stående på v2.0.48. `config.yaml` kopieres nu med ind i imaget

@@ -1,14 +1,16 @@
-# Sidst opdateret: 2026-12-12 | Version: 2.0.50
+# Sidst opdateret: 2026-12-12 | Version: 2.0.51
 import asyncio
 from contextlib import asynccontextmanager
 from typing import List, Optional
 from datetime import datetime, date, timedelta
 import logging
 import os
+import re
 
 import requests
 
-from fastapi import FastAPI, Depends, File, HTTPException, UploadFile
+from fastapi import FastAPI, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlmodel import Session, select
 
@@ -63,9 +65,38 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Indkøbsliste", lifespan=lifespan)
 
 
+def _read_version() -> str:
+    """Læser versionsnummeret fra config.yaml (ligger ved siden af app/)."""
+    for path in ("config.yaml", os.path.join(os.path.dirname(__file__), "..", "config.yaml")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    match = re.match(r'\s*version:\s*"?([0-9][^"\s#]*)"?', line)
+                    if match:
+                        return match.group(1)
+        except OSError:
+            continue
+    return "ukendt"
+
+
+APP_VERSION = _read_version()
+
+
 @app.get("/")
-def root():
+def root(request: Request):
+    """Browsere (Accept: text/html) sendes videre til selve appen - også under
+    Home Assistants ingress, hvor Supervisor sætter X-Ingress-Path til
+    /api/hassio_ingress/<token>. Andre kald får det gamle JSON-svar."""
+    if "text/html" in request.headers.get("accept", ""):
+        prefix = request.headers.get("x-ingress-path", "").rstrip("/")
+        return RedirectResponse(url=f"{prefix}/app/index.html", status_code=307)
     return {"status": "ok", "app": "indkobsliste"}
+
+
+@app.get("/version")
+def version():
+    """Add-on'ets version (fra config.yaml), vist i appens menu."""
+    return {"version": APP_VERSION}
 
 
 def normalize_item_name(name: str) -> str:
