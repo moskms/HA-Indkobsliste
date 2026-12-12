@@ -1,4 +1,5 @@
-# Sidst opdateret: 2026-11-10 | Version: 2.0.48
+# Sidst opdateret: 2026-12-12 | Version: 2.0.49
+import asyncio
 from contextlib import asynccontextmanager
 from typing import List, Optional
 from datetime import datetime, date, timedelta
@@ -41,6 +42,7 @@ from app.overpass import find_nearby_shops
 from app.nominatim import find_nearby_shops_nominatim, haversine_m
 from app.danish_date import parse_danish_date
 from app.receipt_scan import extract_receipt, ReceiptScanError
+from app.scheduler import run_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 logger = logging.getLogger("indkobsliste.main")
@@ -49,7 +51,13 @@ logger = logging.getLogger("indkobsliste.main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
-    yield
+    # Valgfri indbygget planlægger (v2.0.49): erstatter HA-automationerne, hvis
+    # add-on'ets indstillinger er udfyldt. Se app/scheduler.py.
+    scheduler_task = asyncio.create_task(run_scheduler())
+    try:
+        yield
+    finally:
+        scheduler_task.cancel()
 
 
 app = FastAPI(title="Indkøbsliste", lifespan=lifespan)

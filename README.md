@@ -1,4 +1,4 @@
-<!-- Sidst opdateret: 2026-12-12 (v2.0.48) -->
+<!-- Sidst opdateret: 2026-12-12 (v2.0.49) -->
 # HA Indkøbsliste
 
 Dansk indkøbsliste-app med stemmeinput og automatisk butiksgenkendelse via GPS.
@@ -131,6 +131,16 @@ Sæt en Cloudflare Tunnel op, der peger på samme port som add-on'et lytter på
 om du er hjemme på wifi eller ej.
 
 ### 2. Home Assistant-siden (automation + rest_command)
+
+> **Nyt i v2.0.49 – du kan springe dette afsnit over.** Add-on'et kan selv
+> hente telefonens position og sende notifikationerne, uden `rest_command` og
+> automationer. Udfyld i stedet add-on'ets **Configuration**-fane:
+> `tracker_entity` (fx `device_tracker.min_telefon`), `notify_service`
+> (fx `notify.mobile_app_min_telefon`), evt. `proximity_threshold_m` (standard
+> 50 m), og sæt `sync_ha_list` til `true`, hvis varer fra Home Assistants egen
+> liste også skal hentes ind. Stop og start add-on'et bagefter. Findes
+> både automationer og indstillinger, får du stadig kun én besked pr. ankomst.
+> Afsnittet herunder gælder kun, hvis du vil beholde automationerne.
 
 Tilføj følgende i `configuration.yaml` (begge rest-kald under samme
 `rest_command:`-nøgle – YAML tillader kun én i toppen af filen):
