@@ -1,4 +1,4 @@
-# Sidst opdateret: 2026-12-12 | Version: 2.0.58
+# Sidst opdateret: 2026-12-12 | Version: 2.0.59
 import asyncio
 from contextlib import asynccontextmanager
 from typing import List, Optional
@@ -1595,6 +1595,40 @@ def apply_known_translations(session: Session = Depends(get_session)):
 
     session.commit()
     return {"success": True, "items_updated": updated}
+
+
+@app.put("/receipts/{receipt_id}")
+def update_receipt(receipt_id: int, receipt_in: ReceiptCreate, session: Session = Depends(get_session)):
+    """"Ret bon": erstatter en gemt bons butik/dato/tid/total og ALLE varelinjer
+    med de rettede værdier. Bonens id, oprettelsestidspunkt og den oprindelige
+    scanning (raw_model_output) bevares. Varelinjerne slettes og oprettes igen
+    (nye id'er), så rækkefølge, tilføjede og fjernede linjer følger skærmen."""
+    receipt = _get_receipt_or_404(receipt_id, session)
+    receipt.store_name = receipt_in.store_name.strip() or "Ukendt butik"
+    receipt.purchase_date = receipt_in.purchase_date
+    receipt.purchase_time = _clean_time(receipt_in.purchase_time)
+    receipt.total = receipt_in.total
+    session.add(receipt)
+    for old in session.exec(select(ReceiptItem).where(ReceiptItem.receipt_id == receipt_id)).all():
+        session.delete(old)
+    session.flush()
+    for item_in in receipt_in.items:
+        name = item_in.name.strip()
+        if not name:
+            continue
+        translated_name = (item_in.translated_name or "").strip() or None
+        session.add(ReceiptItem(
+            receipt_id=receipt_id,
+            name=name,
+            translated_name=translated_name,
+            price=item_in.price,
+            quantity=item_in.quantity,
+            discount=item_in.discount,
+        ))
+        if translated_name:
+            _upsert_receipt_translation(name, translated_name, session)
+    session.commit()
+    return get_receipt(receipt_id, session)
 
 
 @app.delete("/receipts/{receipt_id}", status_code=204)

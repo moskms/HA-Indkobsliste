@@ -268,3 +268,6 @@
 
 ## 2.0.58
    - Indscan bon: klokkeslættet på bonnen (fx 14:13) læses nu med, vises i et eget felt "Tid" ved siden af datoen (tt:mm, kan rettes), gemmes (`purchase_time`, ny kolonne som tilføjes automatisk i den eksisterende database), vises i bon-listen ("10.12.2026 kl. 14:13") og tages med i sikkerhedskopi/gendannelse. Bonner uden tidspunkt (alle ældre) virker uændret. Står der to bonner på samme dag, sorteres de efter tidspunkt
+
+## 2.0.59
+   - Bon-arkivet: ny knap "Ret bon" ved siden af "Slet bon". Den åbner den gemte bon i samme skærm som efter en scanning, så butik, dato, tid, total og alle varelinjer (navn, pris, antal, rabat, oversættelse) kan rettes, og linjer kan tilføjes eller fjernes. Gem opdaterer bonen (nyt endpoint `PUT /receipts/{id}`); bonens id, oprettelsestidspunkt og den oprindelige scanning bevares. Oversættelser der rettes her, huskes i ordbogen som ved en scanning

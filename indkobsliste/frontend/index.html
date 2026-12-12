@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.58 -->
+<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.59 -->
 <html lang="da">
 <head>
   <meta charset="UTF-8">
@@ -747,6 +747,7 @@
 
       <!-- Gennemsyn/redigering før gem - både efter en scanning og ved manuel indtastning -->
       <div id="receipt-review-box" style="display:none; background:white; border-radius:10px; padding:16px; margin-bottom:24px; box-shadow:0 1px 2px rgba(0,0,0,0.1);">
+        <div id="receipt-edit-banner" style="display:none; background:#fff7e0; border:1px solid #f0d58a; border-radius:8px; padding:8px 10px; margin-bottom:12px; font-size:0.9em;">Du retter en gemt bon. Ret det du vil, og tryk Gem - alle linjer kan rettes, tilføjes og fjernes.</div>
         <label style="display:block; margin-bottom:10px;">
           Butik
           <input type="text" id="receipt-store-input" style="width:100%; padding:10px; margin-top:4px; border-radius:8px; border:1px solid #ccc; font-size:1em; box-sizing:border-box;">
@@ -2168,6 +2169,8 @@
     let receiptsEntriesCache = [];
     let receiptsSortMode = "date"; // "date" eller "name"
     let pendingReceiptRawModelOutput = null;
+    // Sat når en GEMT bon rettes ("Ret bon") - så Gem sender PUT i stedet for POST.
+    let editingReceiptId = null;
 
     // Åbner telefonens egen kamera-app direkte (via input[type=file][capture]).
     // Havde tidligere (v2.0.24) et forsøg på en in-app kameravisning med egen
@@ -2563,7 +2566,8 @@
       updateReceiptDateHint();
     });
 
-    function openReceiptReview(data) {
+    function openReceiptReview(data, editId = null) {
+      editingReceiptId = editId;
       receiptStoreInput.value = data.store_name || "";
       receiptDateInput.value = isoToDanish(data.purchase_date);
       receiptTimeInput.value = data.purchase_time || "";
@@ -2576,11 +2580,14 @@
         addReceiptItemRow(item);
       }
       receiptSaveFeedbackEl.textContent = "";
+      document.getElementById("receipt-edit-banner").style.display = editingReceiptId ? "block" : "none";
       receiptReviewBox.style.display = "block";
       receiptReviewBox.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
     function closeReceiptReview() {
+      editingReceiptId = null;
+      document.getElementById("receipt-edit-banner").style.display = "none";
       receiptReviewBox.style.display = "none";
       pendingReceiptBlobs = [];
       receiptMultiImageMode = false;
@@ -2626,8 +2633,8 @@
 
       receiptSaveFeedbackEl.textContent = "Gemmer...";
       try {
-        const response = await fetch(`${API_BASE}/receipts`, {
-          method: "POST",
+        const response = await fetch(editingReceiptId ? `${API_BASE}/receipts/${editingReceiptId}` : `${API_BASE}/receipts`, {
+          method: editingReceiptId ? "PUT" : "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             store_name: storeName,
@@ -2635,7 +2642,7 @@
             purchase_time: getReceiptTime(),
             total: receiptTotalInput.value ? parseFloat(receiptTotalInput.value) : null,
             items: items,
-            raw_model_output: pendingReceiptRawModelOutput,
+            raw_model_output: editingReceiptId ? null : pendingReceiptRawModelOutput,
           }),
         });
         if (!response.ok) {
@@ -2875,6 +2882,18 @@
 
           detail.appendChild(totalsBlock);
         }
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "receipt-remove-btn";
+        editBtn.style.marginRight = "8px";
+        editBtn.textContent = "Ret bon";
+        editBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          // Åbner den samme gennemsynsskærm som efter en scanning, udfyldt med
+          // den gemte bon. Gem sender så en rettelse (PUT) til denne bon.
+          openReceiptReview(data, receiptId);
+        });
+        detail.appendChild(editBtn);
 
         const removeBtn = document.createElement("button");
         removeBtn.className = "receipt-remove-btn";
