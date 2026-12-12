@@ -265,3 +265,6 @@
 
 ## 2.0.57
    - Indscan bon: datofeltet er nu appens eget tekstfelt i dansk rækkefølge (dd-mm-åååå) i stedet for browserens datofelt, som følger browserens sprog og kunne vise måned/dag/år. Accepterer 10-12-2026, 10.12.2026, 10/12/26, 10 12 26 og 10122026; en ugyldig dato (fx 31-02-2026) afvises med en tydelig besked før gem. Datoen gemmes uændret som ÅÅÅÅ-MM-DD
+
+## 2.0.58
+   - Indscan bon: klokkeslættet på bonnen (fx 14:13) læses nu med, vises i et eget felt "Tid" ved siden af datoen (tt:mm, kan rettes), gemmes (`purchase_time`, ny kolonne som tilføjes automatisk i den eksisterende database), vises i bon-listen ("10.12.2026 kl. 14:13") og tages med i sikkerhedskopi/gendannelse. Bonner uden tidspunkt (alle ældre) virker uændret. Står der to bonner på samme dag, sorteres de efter tidspunkt

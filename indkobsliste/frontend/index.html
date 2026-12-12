@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.57 -->
+<!-- Sidst opdateret: 2026-12-12 | Version: 2.0.58 -->
 <html lang="da">
 <head>
   <meta charset="UTF-8">
@@ -751,11 +751,17 @@
           Butik
           <input type="text" id="receipt-store-input" style="width:100%; padding:10px; margin-top:4px; border-radius:8px; border:1px solid #ccc; font-size:1em; box-sizing:border-box;">
         </label>
-        <label style="display:block; margin-bottom:12px;">
-          Dato
-          <input type="text" id="receipt-date-input" inputmode="numeric" autocomplete="off" placeholder="dd-mm-åååå" maxlength="10" style="width:100%; padding:10px; margin-top:4px; border-radius:8px; border:1px solid #ccc; font-size:1em; box-sizing:border-box;">
-          <div id="receipt-date-hint" style="margin-top:4px; font-size:0.85em; color:#555;"></div>
-        </label>
+        <div style="display:flex; gap:10px; margin-bottom:12px;">
+          <label style="display:block; flex:2;">
+            Dato
+            <input type="text" id="receipt-date-input" inputmode="numeric" autocomplete="off" placeholder="dd-mm-åååå" maxlength="10" style="width:100%; padding:10px; margin-top:4px; border-radius:8px; border:1px solid #ccc; font-size:1em; box-sizing:border-box;">
+          </label>
+          <label style="display:block; flex:1;">
+            Tid
+            <input type="text" id="receipt-time-input" inputmode="numeric" autocomplete="off" placeholder="tt:mm" maxlength="5" style="width:100%; padding:10px; margin-top:4px; border-radius:8px; border:1px solid #ccc; font-size:1em; box-sizing:border-box;">
+          </label>
+        </div>
+        <div id="receipt-date-hint" style="margin:-8px 0 12px; font-size:0.85em; color:#555;"></div>
         <div id="receipt-items-editor" style="margin-bottom:8px;"></div>
         <button id="receipt-add-item-row" style="width:100%; padding:8px; margin-bottom:12px; border:1px dashed #aaa; border-radius:8px; background:none; color:#555; cursor:pointer;">+ Tilføj varelinje</button>
 
@@ -2145,6 +2151,7 @@
     const receiptReviewBox = document.getElementById("receipt-review-box");
     const receiptStoreInput = document.getElementById("receipt-store-input");
     const receiptDateInput = document.getElementById("receipt-date-input");
+    const receiptTimeInput = document.getElementById("receipt-time-input");
     const receiptItemsEditor = document.getElementById("receipt-items-editor");
     const receiptTotalInput = document.getElementById("receipt-total-input");
     const receiptSaveFeedbackEl = document.getElementById("receipt-save-feedback");
@@ -2518,6 +2525,21 @@
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
       return m ? `${m[3]}-${m[2]}-${m[1]}` : "";
     }
+    // Klokkeslæt 'tt:mm' (accepterer 14:13, 14.13, 1413, 9:05) -> 'TT:MM' eller null.
+    function parseTimeInput(str) {
+      const t = (str || "").trim();
+      if (!t) return null;
+      const m = /^(\d{1,2})[:.](\d{2})$/.exec(t) || /^(\d{2})(\d{2})$/.exec(t);
+      if (!m || +m[1] > 23 || +m[2] > 59) return null;
+      return `${String(+m[1]).padStart(2, "0")}:${m[2]}`;
+    }
+    function getReceiptTime() { return parseTimeInput(receiptTimeInput.value); }
+    receiptTimeInput.addEventListener("input", () => { receiptDateRawText = ""; updateReceiptDateHint(); });
+    receiptTimeInput.addEventListener("blur", () => {
+      const t = getReceiptTime();
+      if (t) receiptTimeInput.value = t;
+      updateReceiptDateHint();
+    });
     function getReceiptDateISO() { return parseDanishDateInput(receiptDateInput.value); }
 
     function updateReceiptDateHint() {
@@ -2530,6 +2552,7 @@
       if (m) text = `= ${parseInt(m[3], 10)}. ${months[parseInt(m[2], 10) - 1]} ${m[1]}`;
       else if (receiptDateInput.value.trim()) text = "Datoen kan ikke forstås - skriv fx 10-12-2026";
       else text = "Ingen dato";
+      if (receiptTimeInput.value.trim() && !getReceiptTime()) text += " - klokkeslættet kan ikke forstås, skriv fx 14:13";
       if (receiptDateRawText) text += ` (læst på bonnen: "${receiptDateRawText}")`;
       hint.textContent = text;
     }
@@ -2543,6 +2566,7 @@
     function openReceiptReview(data) {
       receiptStoreInput.value = data.store_name || "";
       receiptDateInput.value = isoToDanish(data.purchase_date);
+      receiptTimeInput.value = data.purchase_time || "";
       receiptDateRawText = data.purchase_date_text || "";
       updateReceiptDateHint();
       receiptTotalInput.value = data.total != null && data.total !== "" ? Number(data.total).toFixed(2) : "";
@@ -2595,6 +2619,11 @@
         return;
       }
 
+      if (receiptTimeInput.value.trim() && !getReceiptTime()) {
+        receiptSaveFeedbackEl.textContent = "Klokkeslættet kan ikke forstås - skriv fx 14:13, eller ryd feltet.";
+        return;
+      }
+
       receiptSaveFeedbackEl.textContent = "Gemmer...";
       try {
         const response = await fetch(`${API_BASE}/receipts`, {
@@ -2603,6 +2632,7 @@
           body: JSON.stringify({
             store_name: storeName,
             purchase_date: getReceiptDateISO(),
+            purchase_time: getReceiptTime(),
             total: receiptTotalInput.value ? parseFloat(receiptTotalInput.value) : null,
             items: items,
             raw_model_output: pendingReceiptRawModelOutput,
@@ -2664,15 +2694,18 @@
         entries.sort((a, b) => {
           const dateA = a.purchase_date || a.created_at;
           const dateB = b.purchase_date || b.created_at;
-          return new Date(dateB) - new Date(dateA);
+          const diff = new Date(dateB) - new Date(dateA);
+          if (diff !== 0) return diff;
+          return (b.purchase_time || "").localeCompare(a.purchase_time || "");
         });
       }
       for (const entry of entries) {
         const card = document.createElement("div");
         card.className = "receipt-card";
-        const dateStr = entry.purchase_date
+        let dateStr = entry.purchase_date
           ? new Date(entry.purchase_date).toLocaleDateString("da-DK")
           : new Date(entry.created_at).toLocaleDateString("da-DK");
+        if (entry.purchase_time) dateStr += ` kl. ${entry.purchase_time}`;
         card.innerHTML = `
           <div class="receipt-card-store">${entry.store_name}</div>
           <div class="receipt-card-meta">${dateStr} · ${entry.item_count} vare(r)${entry.total != null ? ` · ${formatKr(entry.total)} kr` : ""}</div>

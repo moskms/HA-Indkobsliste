@@ -1,5 +1,5 @@
 """
-Sidst opdateret: 2026-12-12 | Version: 2.0.56
+Sidst opdateret: 2026-12-12 | Version: 2.0.58
 
 Indscan bon: sender et billede af en kassebon til Claude (vision) og får en
 struktureret udtrækning tilbage (butik, dato, varelinjer, total) - i stedet
@@ -260,6 +260,16 @@ def _parse_printed_date(text) -> Optional[str]:
     return None
 
 
+def _parse_printed_time(text) -> Optional[str]:
+    """Klokkeslættet ('14:13') fra den trykte dato-linje, eller None."""
+    if not text:
+        return None
+    m = None
+    for m in re.finditer(r"(?<!\d)([01]?\d|2[0-3])[:.]([0-5]\d)(?!\d)", str(text)):
+        pass  # tag det SIDSTE match
+    return f"{int(m.group(1)):02d}:{m.group(2)}" if m else None
+
+
 def _sanitize_purchase_date(value, today: Optional[date] = None) -> Optional[str]:
     """Kontrollerer den købsdato Claude har læst. Returnerer en ISO-dato
     (ÅÅÅÅ-MM-DD) hvis den er plausibel, ellers None (så feltet står tomt og
@@ -454,5 +464,6 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
         ],
         "total": result.get("total"),
         "purchase_date_text": str(result.get("purchase_date_text") or "").strip() or None,
+        "purchase_time": _parse_printed_time(result.get("purchase_date_text")),
         "raw_model_output": json.dumps(result, ensure_ascii=False),
     }

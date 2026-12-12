@@ -180,6 +180,8 @@ class Receipt(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     store_name: str
     purchase_date: Optional[date] = Field(default=None)
+    # Klokkeslæt på bonnen som 'TT:MM' (v2.0.58). Tekst, så et manglende tidspunkt bare er None.
+    purchase_time: Optional[str] = Field(default=None)
     total: Optional[float] = Field(default=None)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     raw_model_output: Optional[str] = Field(default=None)
@@ -227,6 +229,7 @@ class ReceiptCreate(BaseModel):
     fra en scanning."""
     store_name: str
     purchase_date: Optional[date] = None
+    purchase_time: Optional[str] = None
     total: Optional[float] = None
     items: list[ReceiptItemInput] = []
     raw_model_output: Optional[str] = None

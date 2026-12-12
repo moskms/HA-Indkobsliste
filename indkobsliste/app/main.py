@@ -1,4 +1,4 @@
-# Sidst opdateret: 2026-12-12 | Version: 2.0.51
+# Sidst opdateret: 2026-12-12 | Version: 2.0.58
 import asyncio
 from contextlib import asynccontextmanager
 from typing import List, Optional
@@ -909,6 +909,7 @@ def create_backup(session: Session = Depends(get_session)):
         receipts_export.append({
             "store_name": r.store_name,
             "purchase_date": r.purchase_date.isoformat() if r.purchase_date else None,
+            "purchase_time": r.purchase_time,
             "total": r.total,
             "created_at": r.created_at.isoformat(),
             "raw_model_output": r.raw_model_output,
@@ -1015,7 +1016,7 @@ def restore_backup(backup: dict, session: Session = Depends(get_session)):
     # --- Bonner: dublet hvis samme butiksnavn + købsdato + total ---
     existing_receipts = session.exec(select(Receipt)).all()
     known_receipt_keys = {
-        (r.store_name.strip().lower(), r.purchase_date, r.total)
+        (r.store_name.strip().lower(), r.purchase_date, r.purchase_time, r.total)
         for r in existing_receipts
     }
 
@@ -1023,8 +1024,9 @@ def restore_backup(backup: dict, session: Session = Depends(get_session)):
         store_name = receipt_data.get("store_name") or "Ukendt butik"
         purchase_date_str = receipt_data.get("purchase_date")
         purchase_date = date.fromisoformat(purchase_date_str) if purchase_date_str else None
+        purchase_time = receipt_data.get("purchase_time") or None
         total = receipt_data.get("total")
-        key = (store_name.strip().lower(), purchase_date, total)
+        key = (store_name.strip().lower(), purchase_date, purchase_time, total)
         if key in known_receipt_keys:
             receipts_skipped += 1
             continue
@@ -1032,6 +1034,7 @@ def restore_backup(backup: dict, session: Session = Depends(get_session)):
         receipt = Receipt(
             store_name=store_name,
             purchase_date=purchase_date,
+            purchase_time=purchase_time,
             total=total,
             raw_model_output=receipt_data.get("raw_model_output"),
         )
@@ -1418,6 +1421,16 @@ async def scan_receipt(files: list[UploadFile] = File(...), session: Session = D
     return {"success": True, **result}
 
 
+def _clean_time(value: Optional[str]) -> Optional[str]:
+    """Normaliserer et klokkeslæt til 'TT:MM', eller None hvis det er tomt/ugyldigt."""
+    if not value:
+        return None
+    m = re.fullmatch(r"\s*(\d{1,2})[:.](\d{2})\s*", str(value))
+    if not m or int(m.group(1)) > 23 or int(m.group(2)) > 59:
+        return None
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
+
+
 @app.post("/receipts", response_model=Receipt)
 def save_receipt(receipt_in: ReceiptCreate, session: Session = Depends(get_session)):
     """Gemmer det ENDELIGE, godkendte resultat - uanset om det stammer fra en
@@ -1427,6 +1440,7 @@ def save_receipt(receipt_in: ReceiptCreate, session: Session = Depends(get_sessi
     receipt = Receipt(
         store_name=receipt_in.store_name.strip() or "Ukendt butik",
         purchase_date=receipt_in.purchase_date,
+        purchase_time=_clean_time(receipt_in.purchase_time),
         total=receipt_in.total,
         raw_model_output=receipt_in.raw_model_output,
     )
@@ -1479,6 +1493,7 @@ def list_receipts(limit: int = 100, session: Session = Depends(get_session)):
             "id": r.id,
             "store_name": r.store_name,
             "purchase_date": r.purchase_date.isoformat() if r.purchase_date else None,
+            "purchase_time": r.purchase_time,
             "total": r.total,
             "item_count": item_count,
             "created_at": r.created_at.isoformat(),
@@ -1497,6 +1512,7 @@ def get_receipt(receipt_id: int, session: Session = Depends(get_session)):
         "id": receipt.id,
         "store_name": receipt.store_name,
         "purchase_date": receipt.purchase_date.isoformat() if receipt.purchase_date else None,
+        "purchase_time": receipt.purchase_time,
         "total": receipt.total,
         "created_at": receipt.created_at.isoformat(),
         "items": [
