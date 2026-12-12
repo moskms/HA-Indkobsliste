@@ -1,5 +1,5 @@
 name: "Indkøbsliste"
-version: "2.0.52"
+version: "2.0.53"
 slug: "indkobsliste"
 description: "Indkøbsliste med stemmeinput og automatisk butiksopslag"
 arch:
@@ -27,6 +27,8 @@ homeassistant_api: true
 # Tomt = "Indscan bon" viser en tydelig fejl i stedet for at fejle stille.
 options:
   anthropic_api_key: ""
+  # Model til Indscan bon (v2.0.53). Tomt = claude-sonnet-5-5.
+  receipt_model: ""
   # Indbygget planlægger (v2.0.49) - gør HA-automationer/rest_command
   # overflødige. Tomme felter = slået fra. Se CHANGELOG.md og README.md.
   tracker_entity: ""
@@ -35,6 +37,7 @@ options:
   sync_ha_list: false
 schema:
   anthropic_api_key: "str?"
+  receipt_model: "str?"
   tracker_entity: "str?"
   notify_service: "str?"
   proximity_threshold_m: "int(10,1000)?"

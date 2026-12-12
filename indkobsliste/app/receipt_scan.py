@@ -1,5 +1,5 @@
 """
-Sidst opdateret: 2026-12-12 | Version: 2.0.52
+Sidst opdateret: 2026-12-12 | Version: 2.0.53
 
 Indscan bon: sender et billede af en kassebon til Claude (vision) og får en
 struktureret udtrækning tilbage (butik, dato, varelinjer, total) - i stedet
@@ -18,6 +18,8 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
+import re
 from datetime import date, timedelta
 from typing import Optional
 
@@ -25,7 +27,22 @@ from anthropic import Anthropic, APIConnectionError, APIStatusError, APITimeoutE
 
 logger = logging.getLogger("indkobsliste.receipt_scan")
 
-MODEL = "claude-haiku-4-5-20251001"
+DEFAULT_MODEL = "claude-sonnet-5-5"
+
+
+def _model() -> str:
+    """Model til bon-scanning. Sonnet som standard (markant bedre til at læse
+    tal på bonner end Haiku, som fx læste 17,55 som 17,95 og år 26 som 25).
+    Kan ændres med add-on-optionen receipt_model (læses fra /data/options.json)."""
+    try:
+        path = os.environ.get("INDKOBSLISTE_OPTIONS", "/data/options.json")
+        with open(path, encoding="utf-8") as f:
+            value = str(json.load(f).get("receipt_model") or "").strip()
+        if value:
+            return value
+    except Exception:
+        pass
+    return DEFAULT_MODEL
 
 # Tvinger et struktureret svar via tool-use, i stedet for at bede Claude
 # "svare i JSON" i almindelig tekst og selv skulle parse/gætte på formatet
@@ -42,6 +59,15 @@ _EXTRACT_TOOL = {
             "store_name": {
                 "type": "string",
                 "description": "Butikkens navn som det står på bonnen, fx 'Netto' eller 'Rema 1000'.",
+            },
+            "purchase_date_text": {
+                "type": "string",
+                "description": (
+                    "Datoen og klokkeslættet PRÆCIS som de står trykt på bonnen, "
+                    "tegn for tegn uden at omskrive, fx '12 12 26 14:59' eller "
+                    "'12.12.2026 14:59'. Tag kun selve dato+tid, ikke løbenumre "
+                    "foran. Udelad feltet hvis den ikke kan læses."
+                ),
             },
             "purchase_date": {
                 "type": "string",
@@ -198,8 +224,35 @@ _SYSTEM_PROMPT = (
     "- de er IKKE en del af datoen. Tag kun de tre tal der står umiddelbart "
     "før klokkeslættet. Det tocifrede år er 20ÅÅ (26 = 2026). Datoen skal "
     "være plausibel i forhold til dagens dato, som oplyses i beskeden; "
-    "kan du ikke læse den sikkert, så udelad 'purchase_date'."
+    "kan du ikke læse den sikkert, så udelad 'purchase_date'. Udfyld også "
+    "'purchase_date_text' med datoen og klokkeslættet helt bogstaveligt som "
+    "trykt (fx '12 12 26 14:59'), og aflæs hvert ciffer for sig."
 )
+
+
+_DATE_RE = re.compile(
+    r"(?<!\d)(\d{1,2})[ ./-]+(\d{1,2})[ ./-]+(\d{4}|\d{2})\s*(?:kl\.?\s*)?\d{1,2}[:.]\d{2}"
+)
+_DATE_ONLY_RE = re.compile(r"(?<!\d)(\d{1,2})[ ./-]+(\d{1,2})[ ./-]+(\d{4}|\d{2})(?!\d)")
+
+
+def _parse_printed_date(text) -> Optional[str]:
+    """Tolker datoen som den står trykt ('12 12 26 14:59', '12.12.2026') til
+    ÅÅÅÅ-MM-DD. Foretrækker det sidste 'dato + klokkeslæt'-match, så løbenumre
+    foran ikke kommer med. Returnerer None hvis intet rimeligt kan tolkes."""
+    if not text:
+        return None
+    text = str(text)
+    matches = list(_DATE_RE.finditer(text)) or list(_DATE_ONLY_RE.finditer(text))
+    for m in reversed(matches):
+        day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if year < 100:
+            year += 2000
+        try:
+            return date(year, month, day).isoformat()
+        except ValueError:
+            continue
+    return None
 
 
 def _sanitize_purchase_date(value, today: Optional[date] = None) -> Optional[str]:
@@ -297,7 +350,7 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
 
     try:
         response = client.messages.create(
-            model=MODEL,
+            model=_model(),
             max_tokens=4096,
             system=_SYSTEM_PROMPT,
             tools=[_EXTRACT_TOOL],
@@ -339,7 +392,10 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
 
     return {
         "store_name": result.get("store_name", "").strip() or "Ukendt butik",
-        "purchase_date": _sanitize_purchase_date(result.get("purchase_date")),
+        "purchase_date": _sanitize_purchase_date(
+            _parse_printed_date(result.get("purchase_date_text"))
+            or result.get("purchase_date")
+        ),
         "items": [
             {
                 "name": str(item.get("name", "")).strip(),

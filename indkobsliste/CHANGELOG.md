@@ -248,3 +248,7 @@
 ## 2.0.52
    - Indscan bon: en bons løbenummer kunne blive læst som en del af datoen (bon-nummer `190 771 12` lige før datoen `12 12 26` gav 12-12-2012). Promptten forklarer nu det danske datoformat (`DD MM ÅÅ` lige før klokkeslættet, tocifret år = 20ÅÅ), og Claude får dagens dato oplyst
    - Appen kontrollerer desuden selv den læste dato: er den i fremtiden eller mere end 10 år gammel, droppes den, så feltet står tomt og kan udfyldes i stedet for at gemme en forkert dato
+
+## 2.0.53
+   - Indscan bon: datoen blev stadig læst forkert (26 blev til 25). Claude afleverer nu også datoen bogstaveligt som trykt (`purchase_date_text`, fx "12 12 26 14:59"), og appen tolker selv dag/måned/år af den tekst - løbenumre foran datoen kommer ikke med
+   - Bon-scanningen bruger nu Claude Sonnet i stedet for Haiku som standard, fordi Haiku misaflæste cifre (år 26 som 25, pris 17,55 som 17,95). Kan ændres med den nye add-on-option `receipt_model` (tom = standard). Kostnaden pr. bon er lidt højere, men stadig få øre
