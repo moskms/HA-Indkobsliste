@@ -256,3 +256,6 @@
 ## 2.0.54
    - Rettelse af v2.0.53: Claude Sonnet 5.5 afviser tvungen værktøjsbrug (`tool_choice` af typen `tool`) med fejl 400, så Indscan bon fejlede. Scanningen bruger nu `tool_choice: auto` til Sonnet 5.5 (og prøver automatisk igen med auto, hvis en anden model afviser det), og promptten beder Claude kalde værktøjet. `max_tokens` er hævet til 16000, fordi Sonnet tænker og tænketokens tæller med
    - Fejlbeskeden viser nu selve teksten fra API'et i stedet for kun statuskoden
+
+## 2.0.55
+   - Indscan bon: pant-linjer (fx "PANT 3,00") blev udeladt, så varelinjerne gav 3,00 kr for lidt i forhold til totalen og advarslen "Total stemmer ikke" kom. Pant skal med som sin egen varelinje, for den indgår i totalen. Prompt og værktøjsbeskrivelse er rettet

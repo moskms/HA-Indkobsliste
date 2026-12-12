@@ -1,5 +1,5 @@
 """
-Sidst opdateret: 2026-12-12 | Version: 2.0.54
+Sidst opdateret: 2026-12-12 | Version: 2.0.55
 
 Indscan bon: sender et billede af en kassebon til Claude (vision) og får en
 struktureret udtrækning tilbage (butik, dato, varelinjer, total) - i stedet
@@ -80,7 +80,9 @@ _EXTRACT_TOOL = {
                 "type": "array",
                 "description": (
                     "Hver enkelt varelinje på bonnen der HAR sit eget trykte "
-                    "beløb ud for sig. Udelad selve pant-linjer og ALLE "
+                    "beløb ud for sig. PANT-linjer ('PANT', 'PANT 3,00' e.l.) SKAL med som "
+                    "deres egen varelinje med deres trykte beløb, fordi pant indgår i "
+                    "totalen. Udelad derimod ALLE "
                     "opsummerings-/betalingslinjer nederst på bonnen - disse "
                     "er ALDRIG varer, uanset hvilket beløb der står ud for "
                     "dem: linjer der starter med eller indeholder 'MOMS', "
@@ -216,6 +218,9 @@ _SYSTEM_PROMPT = (
     "samme vare) - det er STADIG kun én vare, ikke tre. Læg de flere "
     "rabatbeløb sammen til ét samlet discount-tal for den ene vare, og "
     "opret IKKE en kopi af varen for hver RABAT-linje. "
+    "PANT-linjer (fx 'PANT 3,00' under en flaske) har deres eget trykte beløb, "
+    "indgår i totalen og SKAL med som en almindelig varelinje med navnet "
+    "'PANT' - udelad dem aldrig. "
     "EN SIDSTE REGEL om købsdatoen, bekræftet nødvendig af en rigtig "
     "fejlscanning: (5) På danske bonner står datoen typisk som 'DD MM ÅÅ' "
     "(dag, måned og et TOCIFRET år) lige før klokkeslættet 'TT:MM', fx "
