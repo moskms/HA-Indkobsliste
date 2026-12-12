@@ -1,5 +1,5 @@
 """
-Sidst opdateret: 2026-12-12 | Version: 2.0.53
+Sidst opdateret: 2026-12-12 | Version: 2.0.54
 
 Indscan bon: sender et billede af en kassebon til Claude (vision) og får en
 struktureret udtrækning tilbage (butik, dato, varelinjer, total) - i stedet
@@ -277,6 +277,26 @@ def _sanitize_purchase_date(value, today: Optional[date] = None) -> Optional[str
     return d.isoformat()
 
 
+# Modeller der har afvist tvungen værktøjsbrug (tool_choice type "tool") med 400.
+# Sonnet 5.5 gør det; ældre modeller (Haiku) accepterer det. Vi husker afvisningen,
+# så kun det allerførste kald ender i fejl, hvis en ny model også afviser det.
+_FORCED_TOOL_REJECTED: set = set()
+
+
+def _tool_choice(model: str) -> dict:
+    if model.startswith("claude-sonnet-5-5") or model in _FORCED_TOOL_REJECTED:
+        return {"type": "auto"}
+    return {"type": "tool", "name": "extract_receipt"}
+
+
+def _api_message(exc) -> str:
+    """Selve fejlteksten fra API'et (til log og fejlbesked)."""
+    try:
+        return exc.body["error"]["message"]
+    except Exception:
+        return str(exc)
+
+
 class ReceiptScanError(Exception):
     """Rejst når bon-scanningen fejler af en hvilken som helst årsag (ingen
     forbindelse, ugyldig/manglende API-nøgle, Claude svarede uventet). Klar,
@@ -346,15 +366,21 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
         )
     else:
         instruction_text = "Udtræk butik, dato, varelinjer og total fra denne bon."
-    instruction_text = today_text + instruction_text
+    instruction_text = (
+        today_text + instruction_text + " Svar KUN ved at kalde værktøjet extract_receipt."
+    )
 
-    try:
-        response = client.messages.create(
-            model=_model(),
-            max_tokens=4096,
+    model = _model()
+
+    def _call(tool_choice: dict):
+        return client.messages.create(
+            model=model,
+            # Sonnet 5.5 tænker som standard, og tænketokens tæller med i
+            # max_tokens - derfor rigeligt luft, ellers kan svaret blive afbrudt.
+            max_tokens=16000,
             system=_SYSTEM_PROMPT,
             tools=[_EXTRACT_TOOL],
-            tool_choice={"type": "tool", "name": "extract_receipt"},
+            tool_choice=tool_choice,
             messages=[
                 {
                     "role": "user",
@@ -368,6 +394,17 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
                 }
             ],
         )
+
+    try:
+        try:
+            response = _call(_tool_choice(model))
+        except APIStatusError as exc:
+            if exc.status_code == 400 and "tool_choice" in _api_message(exc):
+                logger.warning("Model %s afviser tvungen værktøjsbrug - prøver igen med auto", model)
+                _FORCED_TOOL_REJECTED.add(model)
+                response = _call({"type": "auto"})
+            else:
+                raise
     except APITimeoutError as exc:
         logger.warning("Claude-kald timeout: %s", exc)
         raise ReceiptScanError("Claude svarede ikke i tide (timeout) - prøv igen.") from exc
@@ -375,7 +412,7 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
         logger.warning("Claude-kald: ingen forbindelse: %s", exc)
         raise ReceiptScanError("Kunne ikke oprette forbindelse til Claude - tjek internetforbindelsen.") from exc
     except APIStatusError as exc:
-        logger.warning("Claude-kald fejlede med status %s: %s", exc.status_code, exc)
+        logger.warning("Claude-kald fejlede med status %s: %s", exc.status_code, _api_message(exc))
         if exc.status_code == 401:
             raise ReceiptScanError(
                 "Anthropic API-nøglen blev afvist (ugyldig). Tjek ANTHROPIC_API_KEY "
@@ -383,7 +420,7 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
             ) from exc
         if exc.status_code == 429:
             raise ReceiptScanError("For mange kald til Claude lige nu (rate limit) - vent lidt og prøv igen.") from exc
-        raise ReceiptScanError(f"Claude svarede med en fejl ({exc.status_code}) - prøv igen.") from exc
+        raise ReceiptScanError(f"Claude svarede med en fejl ({exc.status_code}): {_api_message(exc)}") from exc
     except Exception as exc:  # uventet transport-/protokolfejl
         logger.warning("Claude-kald: uventet fejl: %s", exc)
         raise ReceiptScanError(f"Uventet fejl ved bon-scanning: {exc}") from exc

@@ -252,3 +252,7 @@
 ## 2.0.53
    - Indscan bon: datoen blev stadig læst forkert (26 blev til 25). Claude afleverer nu også datoen bogstaveligt som trykt (`purchase_date_text`, fx "12 12 26 14:59"), og appen tolker selv dag/måned/år af den tekst - løbenumre foran datoen kommer ikke med
    - Bon-scanningen bruger nu Claude Sonnet i stedet for Haiku som standard, fordi Haiku misaflæste cifre (år 26 som 25, pris 17,55 som 17,95). Kan ændres med den nye add-on-option `receipt_model` (tom = standard). Kostnaden pr. bon er lidt højere, men stadig få øre
+
+## 2.0.54
+   - Rettelse af v2.0.53: Claude Sonnet 5.5 afviser tvungen værktøjsbrug (`tool_choice` af typen `tool`) med fejl 400, så Indscan bon fejlede. Scanningen bruger nu `tool_choice: auto` til Sonnet 5.5 (og prøver automatisk igen med auto, hvis en anden model afviser det), og promptten beder Claude kalde værktøjet. `max_tokens` er hævet til 16000, fordi Sonnet tænker og tænketokens tæller med
+   - Fejlbeskeden viser nu selve teksten fra API'et i stedet for kun statuskoden
