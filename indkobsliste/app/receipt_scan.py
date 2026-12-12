@@ -1,5 +1,5 @@
 """
-Sidst opdateret: 2026-09-03 | Version: 2.0.43
+Sidst opdateret: 2026-12-12 | Version: 2.0.52
 
 Indscan bon: sender et billede af en kassebon til Claude (vision) og får en
 struktureret udtrækning tilbage (butik, dato, varelinjer, total) - i stedet
@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+from datetime import date, timedelta
 from typing import Optional
 
 from anthropic import Anthropic, APIConnectionError, APIStatusError, APITimeoutError
@@ -188,8 +189,39 @@ _SYSTEM_PROMPT = (
     "'RABAT'-linjer i træk under ÉN vare (fx tre '6,95-'-linjer efter "
     "samme vare) - det er STADIG kun én vare, ikke tre. Læg de flere "
     "rabatbeløb sammen til ét samlet discount-tal for den ene vare, og "
-    "opret IKKE en kopi af varen for hver RABAT-linje."
+    "opret IKKE en kopi af varen for hver RABAT-linje. "
+    "EN SIDSTE REGEL om købsdatoen, bekræftet nødvendig af en rigtig "
+    "fejlscanning: (5) På danske bonner står datoen typisk som 'DD MM ÅÅ' "
+    "(dag, måned og et TOCIFRET år) lige før klokkeslættet 'TT:MM', fx "
+    "'12 12 26 14:59' = 12. december 2026. Foran datoen står ofte et eller "
+    "flere løbenumre (kasse-, bon- eller transaktionsnummer, fx '190 771 12') "
+    "- de er IKKE en del af datoen. Tag kun de tre tal der står umiddelbart "
+    "før klokkeslættet. Det tocifrede år er 20ÅÅ (26 = 2026). Datoen skal "
+    "være plausibel i forhold til dagens dato, som oplyses i beskeden; "
+    "kan du ikke læse den sikkert, så udelad 'purchase_date'."
 )
+
+
+def _sanitize_purchase_date(value, today: Optional[date] = None) -> Optional[str]:
+    """Kontrollerer den købsdato Claude har læst. Returnerer en ISO-dato
+    (ÅÅÅÅ-MM-DD) hvis den er plausibel, ellers None (så feltet står tomt og
+    brugeren selv kan taste den ind, i stedet for at gemme en forkert dato).
+
+    Bruges fordi en bon kan få løbenumre læst med som en del af datoen
+    ('190 771 12 | 12 12 26' blev til 12-12-2012). Plausibel = ikke i
+    fremtiden (en dags slingrum for tidszoner) og højst 10 år gammel."""
+    if not value:
+        return None
+    today = today or date.today()
+    try:
+        d = date.fromisoformat(str(value).strip())
+    except ValueError:
+        logger.warning("Bon-dato kunne ikke tolkes og droppes: %r", value)
+        return None
+    if d > today + timedelta(days=1) or d < today - timedelta(days=3650):
+        logger.warning("Bon-dato %s er ikke plausibel (i dag er %s) og droppes", d, today)
+        return None
+    return d.isoformat()
 
 
 class ReceiptScanError(Exception):
@@ -249,6 +281,7 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
         }
         for image_bytes, media_type in images
     ]
+    today_text = f"Dagens dato er {date.today().isoformat()} (ÅÅÅÅ-MM-DD). "
     if len(images) > 1:
         instruction_text = (
             f"Disse {len(images)} billeder viser SAMME kassebon, fotograferet i "
@@ -260,6 +293,7 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
         )
     else:
         instruction_text = "Udtræk butik, dato, varelinjer og total fra denne bon."
+    instruction_text = today_text + instruction_text
 
     try:
         response = client.messages.create(
@@ -305,7 +339,7 @@ def extract_receipt(images: list[tuple[bytes, str]], api_key: str) -> dict:
 
     return {
         "store_name": result.get("store_name", "").strip() or "Ukendt butik",
-        "purchase_date": result.get("purchase_date") or None,
+        "purchase_date": _sanitize_purchase_date(result.get("purchase_date")),
         "items": [
             {
                 "name": str(item.get("name", "")).strip(),

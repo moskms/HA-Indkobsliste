@@ -244,3 +244,7 @@
    - Frontenden udleder nu selv adresse-præfikset (`API_BASE`) ud fra siden, så alle kald virker både direkte, via tunnel og under ingress (`/api/hassio_ingress/<token>/…`)
    - `GET /` sender browsere videre til appen (også under ingress via `X-Ingress-Path`); øvrige kald får det gamle JSON-svar
    - Versionsnummeret i menuen hentes nu fra serveren (`GET /version`, læst fra config.yaml) i stedet for en fast tekst, som var blevet stående på v2.0.48. `config.yaml` kopieres nu med ind i imaget
+
+## 2.0.52
+   - Indscan bon: en bons løbenummer kunne blive læst som en del af datoen (bon-nummer `190 771 12` lige før datoen `12 12 26` gav 12-12-2012). Promptten forklarer nu det danske datoformat (`DD MM ÅÅ` lige før klokkeslættet, tocifret år = 20ÅÅ), og Claude får dagens dato oplyst
+   - Appen kontrollerer desuden selv den læste dato: er den i fremtiden eller mere end 10 år gammel, droppes den, så feltet står tomt og kan udfyldes i stedet for at gemme en forkert dato
