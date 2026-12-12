@@ -233,4 +233,8 @@
 ## 2.0.49
    - Ny valgfri indbygget planlægger (`app/scheduler.py`): add-on'et kan nu selv hente telefonens position fra Home Assistant, køre nærheds- og udløbstjekket og sende notifikationerne via Home Assistants notify-tjeneste - uden `rest_command` og automationer i `configuration.yaml`. Slås til i add-on'ets Konfiguration-fane: `tracker_entity` (fx `device_tracker.min_telefon`), `notify_service` (fx `notify.mobile_app_min_telefon`, med eller uden `notify.`), `proximity_threshold_m` (standard 50) og `sync_ha_list` (true henter også varer fra Home Assistants egen liste hvert minut). Tomme felter = slået fra, så eksisterende opsætninger virker uændret
    - Planlæggeren kalder de samme funktioner som webhook-endpoints'ene (`check_proximity`, `check_expiring_soon`, `sync_from_ha`) og deler deres tilstand, så en eksisterende automation kan stå sammen med planlæggeren uden at give dobbelte beskeder (den der kalder først, får tilstanden). Kan en notifikation ikke sendes, nulstilles den huskede butik/dato, så næste tjek prøver igen
-   - Første skridt mod login via Home Assistants ingress (v2.0.50) og en opsætning uden YAML. Webhooks og port 8000 er endnu uændrede
+   - Første skridt mod login via Home Assistants ingress (v2.0.51) og en opsætning uden YAML. Webhooks og port 8000 er endnu uændrede
+
+## 2.0.50
+   - Fejlfinding af den indbyggede planlægger (v2.0.49): hvis telefonens device_tracker ikke har koordinater (forkert enhed, `unavailable`, ...), hoppede nærhedstjekket før over uden at skrive noget. Det skriver nu en tydelig advarsel i loggen med årsagen (første gang, og derefter hvert 10. minut)
+   - Nyt endpoint `GET /diagnostics/scheduler`: viser de indstillinger planlæggeren har læst, hvornår den sidst kørte, og for nærhed/udløb/synkronisering udfaldet af det seneste tjek (position, butik, afstand, besked, evt. fejl). Tidspunkter i UTC. API-nøglen vises aldrig
