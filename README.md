@@ -1,4 +1,4 @@
-<!-- Sidst opdateret: 2026-11-10 (v2.0.48) -->
+<!-- Sidst opdateret: 2026-12-12 (v2.0.48) -->
 # HA Indkøbsliste
 
 Dansk indkøbsliste-app med stemmeinput og automatisk butiksgenkendelse via GPS.
@@ -360,4 +360,4 @@ til git.
 
 ## Licens
 
-Privat hobbyprojekt – ingen formel licens angivet endnu.
+MIT – se filen [LICENSE](LICENSE).
