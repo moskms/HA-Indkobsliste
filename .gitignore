@@ -1,2 +1,12 @@
+# Sidst rettet: 2026-12-12 17:20
 __pycache__/
 *.pyc
+
+# Lokale databaser må aldrig i Git (indeholder brugerens egne data)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Interne projektnoter (nævner private adresser) - bliver kun lokalt
+PROJEKT_SUMMERING.md
